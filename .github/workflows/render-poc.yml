@@ -46,7 +46,7 @@ jobs:
             local number="$1"
             local background="$2"
             ffmpeg -hide_banner -loglevel error -y \
-              -f lavfi -i "color=c=${background}:s=1280x720:r=24:d=6" \
+              -f lavfi -i "color=c=${background}:s=1280x720:r=24:d=3.5" \
               -vf "drawtext=fontfile=${FONT}:textfile=work/slide${number}.txt:fontcolor=white:fontsize=48:x=(w-text_w)/2:y=(h-text_h)/2:box=1:boxcolor=black@0.28:boxborderw=28" \
               -an -c:v libx264 -preset ultrafast -pix_fmt yuv420p "work/scene${number}.mp4"
           }
@@ -64,37 +64,37 @@ jobs:
 
           cat > work/subtitles_en.srt <<'SRT'
           1
-          00:00:00,500 --> 00:00:05,500
+          00:00:00,300 --> 00:00:02,700
           Why does the ocean look blue?
 
           2
-          00:00:06,000 --> 00:00:11,500
+          00:00:02,800 --> 00:00:05,300
           Sunlight contains many colors.
 
           3
-          00:00:12,000 --> 00:00:17,500
+          00:00:05,400 --> 00:00:09,200
           Water absorbs red light more strongly.
 
           4
-          00:00:18,000 --> 00:00:23,500
+          00:00:09,300 --> 00:00:13,700
           Blue light is scattered back toward our eyes.
           SRT
 
           cat > output/subtitles_fa.srt <<'SRT'
           1
-          00:00:00,500 --> 00:00:05,500
+          00:00:00,300 --> 00:00:02,700
           چرا اقیانوس آبی به نظر می‌رسد؟
 
           2
-          00:00:06,000 --> 00:00:11,500
+          00:00:02,800 --> 00:00:05,300
           نور خورشید از رنگ‌های گوناگون تشکیل شده است.
 
           3
-          00:00:12,000 --> 00:00:17,500
+          00:00:05,400 --> 00:00:09,200
           آب نور قرمز را بیشتر جذب می‌کند.
 
           4
-          00:00:18,000 --> 00:00:23,500
+          00:00:09,300 --> 00:00:13,700
           نور آبی بیشتر به سمت چشم ما بازمی‌گردد.
           SRT
 
