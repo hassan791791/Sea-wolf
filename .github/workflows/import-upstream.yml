@@ -1,6 +1,7 @@
 name: Import upstream YouTube Automation Agent
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - youtube-agent/freebuff-prep
