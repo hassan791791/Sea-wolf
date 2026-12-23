@@ -1,0 +1,82 @@
+name: Import upstream YouTube Automation Agent
+
+on:
+  push:
+    branches:
+      - youtube-agent/freebuff-prep
+    paths:
+      - .github/workflows/import-upstream.yml
+
+permissions:
+  contents: write
+
+jobs:
+  import-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout preparation branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Import upstream source
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          git clone --depth 1 https://github.com/darkzOGx/youtube-automation-agent.git "$tmp/upstream"
+
+          mkdir -p "$tmp/preserved"
+          if [ -f .github/workflows/render-poc.yml ]; then
+            cp .github/workflows/render-poc.yml "$tmp/preserved/render-poc.yml"
+          fi
+
+          rsync -a --delete --exclude='.git' "$tmp/upstream/" ./
+
+          if [ -f "$tmp/preserved/render-poc.yml" ]; then
+            mkdir -p .github/workflows
+            cp "$tmp/preserved/render-poc.yml" .github/workflows/render-poc.yml
+          fi
+
+          cat > FREEBUFF_MIGRATION.md <<'DOC'
+          # Freebuff adaptation notes
+
+          This branch contains the upstream YouTube Automation Agent source. It is a Node.js application, not a Freebuff Sites app.
+
+          ## Important compatibility boundary
+
+          Freebuff Sites runs static assets and Cloudflare Workers-compatible request handlers. It does not host a persistent Node.js server, native Node add-ons, long-running background processes, or FFmpeg rendering jobs. The upstream app currently uses an Express server, SQLite native bindings, local filesystem paths, child-process FFmpeg calls, and long-running workflow logic.
+
+          Therefore, do not try to deploy the upstream application unchanged as a Freebuff Site.
+
+          ## Planned adaptation
+
+          1. Keep the dashboard UI as the starting point; separate browser assets from Express server routes.
+          2. Rebuild only the web API layer as Workers-compatible handlers.
+          3. Replace SQLite persistence with Cloudflare D1 and media/object storage with R2 where appropriate.
+          4. Move FFmpeg/video rendering and other long-running tasks to a separate runner such as GitHub Actions; Workers should orchestrate jobs, not render videos.
+          5. Keep provider credentials server-side; never expose keys in browser code or commit secrets.
+          6. Keep publishing disabled or private until the owner explicitly approves each upload.
+          7. Make optional notifications independent of Telegram.
+
+          ## Cost and safety gates
+
+          - No paid provider, billing activation, card entry, or paid upgrade is part of this import.
+          - Free-tier limits must be checked before enabling any service.
+          - Do not add API keys or OAuth tokens to this repository.
+          - Do not enable public YouTube publishing during migration.
+
+          ## Current status
+
+          This document is a migration plan, not a claim that the application is already compatible with Freebuff. Each adaptation step must be implemented and tested separately.
+          DOC
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No import changes detected."
+            exit 0
+          fi
+          git commit -m "Import upstream YouTube Automation Agent for Freebuff adaptation"
+          git push
