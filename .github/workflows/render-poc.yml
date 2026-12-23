@@ -1,0 +1,118 @@
+name: GitHub Actions video render POC
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - poc/github-actions
+    paths:
+      - .github/workflows/render-poc.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: youtube-render-poc
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install free system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-dejavu-core
+          ffmpeg -version | head -n 1
+          espeak-ng --version
+
+      - name: Generate sample video and subtitles
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output work
+
+          FONT="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+          printf '%s' 'WHY DOES THE OCEAN LOOK BLUE?' > work/slide1.txt
+          printf '%s' 'SUNLIGHT CONTAINS MANY COLORS' > work/slide2.txt
+          printf '%s' 'WATER ABSORBS RED LIGHT MORE' > work/slide3.txt
+          printf '%s' 'BLUE LIGHT IS SCATTERED BACK' > work/slide4.txt
+
+          make_scene() {
+            local number="$1"
+            local background="$2"
+            ffmpeg -hide_banner -loglevel error -y \
+              -f lavfi -i "color=c=${background}:s=1280x720:r=24:d=6" \
+              -vf "drawtext=fontfile=${FONT}:textfile=work/slide${number}.txt:fontcolor=white:fontsize=48:x=(w-text_w)/2:y=(h-text_h)/2:box=1:boxcolor=black@0.28:boxborderw=28" \
+              -an -c:v libx264 -preset ultrafast -pix_fmt yuv420p "work/scene${number}.mp4"
+          }
+
+          make_scene 1 0x10243a
+          make_scene 2 0x164e63
+          make_scene 3 0x1e3a5f
+          make_scene 4 0x12304a
+
+          printf "file '%s'\n" "$PWD/work/scene1.mp4" "$PWD/work/scene2.mp4" "$PWD/work/scene3.mp4" "$PWD/work/scene4.mp4" > work/concat.txt
+          ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i work/concat.txt -c copy work/silent.mp4
+
+          espeak-ng -v en-us -s 145 -w work/narration.wav \
+            "Why does the ocean look blue? Sunlight contains many colors. Water absorbs red light more strongly, while blue light is scattered back toward our eyes. That is why the ocean often appears blue."
+
+          cat > work/subtitles_en.srt <<'SRT'
+          1
+          00:00:00,500 --> 00:00:05,500
+          Why does the ocean look blue?
+
+          2
+          00:00:06,000 --> 00:00:11,500
+          Sunlight contains many colors.
+
+          3
+          00:00:12,000 --> 00:00:17,500
+          Water absorbs red light more strongly.
+
+          4
+          00:00:18,000 --> 00:00:23,500
+          Blue light is scattered back toward our eyes.
+          SRT
+
+          cat > output/subtitles_fa.srt <<'SRT'
+          1
+          00:00:00,500 --> 00:00:05,500
+          چرا اقیانوس آبی به نظر می‌رسد؟
+
+          2
+          00:00:06,000 --> 00:00:11,500
+          نور خورشید از رنگ‌های گوناگون تشکیل شده است.
+
+          3
+          00:00:12,000 --> 00:00:17,500
+          آب نور قرمز را بیشتر جذب می‌کند.
+
+          4
+          00:00:18,000 --> 00:00:23,500
+          نور آبی بیشتر به سمت چشم ما بازمی‌گردد.
+          SRT
+
+          ffmpeg -hide_banner -loglevel error -y \
+            -i work/silent.mp4 -i work/narration.wav \
+            -vf "subtitles=work/subtitles_en.srt:force_style='FontName=DejaVu Sans,FontSize=22,Outline=1,Alignment=2,MarginV=32'" \
+            -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 26 \
+            -c:a aac -b:a 96k -shortest -movflags +faststart output/ocean_blue_github_actions.mp4
+
+          cp work/subtitles_en.srt output/subtitles_en.srt
+          ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 output/ocean_blue_github_actions.mp4 | tee output/video_info.txt
+          test -s output/ocean_blue_github_actions.mp4
+          test -s output/subtitles_fa.srt
+
+      - name: Upload final files only
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-render-poc
+          path: output/
+          if-no-files-found: error
+          retention-days: 1
